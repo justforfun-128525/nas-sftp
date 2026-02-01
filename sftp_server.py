@@ -7,10 +7,8 @@ from paramiko.sftp import SFTP_OP_UNSUPPORTED
 import threading
 from dotenv import load_dotenv
 
-# Load environment variables from .env file
 load_dotenv()
 
-# Get environment variables
 USER1 = os.getenv('USER1')
 USER1_PASSWORD = os.getenv('USER1_PASSWORD')
 USER2 = os.getenv('USER2')
@@ -22,7 +20,6 @@ if not USER1 or not USER1_PASSWORD or not USER2 or not USER2_PASSWORD or not POR
 
 PORT = int(PORT)
 
-# Build USERS dictionary from environment variables
 USERS = {}
 if USER1 and USER1_PASSWORD:
     USERS[USER1] = {
@@ -62,6 +59,14 @@ class StubServer(ServerInterface):
 class StubSFTPHandle(SFTPHandle):
     def stat(self):
         try:
+            wf = getattr(self, 'writefile', None)
+            if wf is not None and hasattr(wf, 'flush'):
+                wf.flush()
+
+            rf = getattr(self, 'readfile', None)
+            if rf is not None and hasattr(rf, 'flush'):
+                rf.flush()
+
             return SFTPAttributes.from_stat(os.fstat(self.readfile.fileno()))
         except OSError as e:
             return SFTP_OP_UNSUPPORTED
@@ -205,10 +210,15 @@ class StubSFTPServer(SFTPServerInterface):
         real_path = self._realpath(path)
         try:
             os.mkdir(real_path)
-            if attr is not None:
-                SFTPServer.set_file_attr(real_path, attr)
         except OSError as e:
             return SFTPServer.convert_errno(e.errno)
+
+        if attr is not None:
+            try:
+                SFTPServer.set_file_attr(real_path, attr)
+            except OSError:
+                pass
+
         return SFTP_OK
     
     def rmdir(self, path):
